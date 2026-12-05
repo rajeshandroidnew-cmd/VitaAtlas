@@ -1,9 +1,14 @@
-name: Build VitaAtlas (Android & Windows)
+name: Build & Release VitaAtlas (Android & Windows)
 
 on:
   push:
     branches: [ main ]
+  release:
+    types: [ published ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-android:
@@ -18,12 +23,20 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
+      - run: flutter analyze
       - run: flutter test
       - run: flutter build apk --release
+      - name: Copy VitaAtlas.apk
+        run: cp build/app/outputs/flutter-apk/app-release.apk VitaAtlas.apk
       - uses: actions/upload-artifact@v4
         with:
           name: VitaAtlas-Android-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: VitaAtlas.apk
+      - name: Attach VitaAtlas.apk to GitHub Release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.event.release.tag_name }}" VitaAtlas.apk --clobber
 
   build-windows:
     runs-on: windows-latest
@@ -34,10 +47,15 @@ jobs:
           channel: stable
       - run: flutter pub get
       - run: flutter build windows --release
-      - name: Package Windows Release
+      - name: Package Windows Native Release
         shell: pwsh
-        run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath VitaAtlas-Windows-Native.zip
+        run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath VitaAtlas-Windows-Native.zip -Force
       - uses: actions/upload-artifact@v4
         with:
           name: VitaAtlas-Windows-Native
           path: VitaAtlas-Windows-Native.zip
+      - name: Attach Windows Release ZIP to GitHub Release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.event.release.tag_name }}" VitaAtlas-Windows-Native.zip --clobber
