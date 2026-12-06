@@ -12,6 +12,7 @@ import '../widgets/exercise_timer_dialog.dart';
 import '../widgets/family_and_reminder_dialogs.dart';
 import '../widgets/health_log_dialogs.dart';
 import '../widgets/network_medical_image.dart';
+import '../widgets/sync_hub_tab.dart';
 import 'organ_detail_screen.dart';
 
 class MyHealthScreen extends StatefulWidget {
@@ -33,7 +34,7 @@ class _MyHealthScreenState extends State<MyHealthScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
   }
 
   @override
@@ -135,7 +136,7 @@ class _MyHealthScreenState extends State<MyHealthScreen>
           ),
         ),
 
-        // 4 Sub-Tabs: For You | My Profile | Reminders | Health Log
+        // 5 Sub-Tabs: For You | My Profile | Reminders | Health Log | Sync
         Container(
           margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
           decoration: BoxDecoration(
@@ -168,6 +169,16 @@ class _MyHealthScreenState extends State<MyHealthScreen>
                     : 'Reminders',
               ),
               const Tab(text: 'Health Log'),
+              const Tab(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.sync_rounded, size: 15),
+                    SizedBox(width: 4),
+                    Text('Sync'),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -180,6 +191,7 @@ class _MyHealthScreenState extends State<MyHealthScreen>
                 onEditProfile: () => _goToTab(1),
                 onOpenReminders: () => _goToTab(2),
                 onOpenLog: () => _goToTab(3),
+                onOpenSync: () => _goToTab(4),
               ),
               _ProfileEditorTab(
                 key: ValueKey(active.id),
@@ -188,6 +200,7 @@ class _MyHealthScreenState extends State<MyHealthScreen>
               ),
               _RemindersTab(controller: widget.controller),
               _HealthLogTab(controller: widget.controller),
+              SyncHubTab(controller: widget.controller),
             ],
           ),
         ),
@@ -205,12 +218,14 @@ class _ForYouTab extends StatelessWidget {
     required this.onEditProfile,
     required this.onOpenReminders,
     required this.onOpenLog,
+    required this.onOpenSync,
   });
 
   final AtlasController controller;
   final VoidCallback onEditProfile;
   final VoidCallback onOpenReminders;
   final VoidCallback onOpenLog;
+  final VoidCallback onOpenSync;
 
   void _openOrgan(BuildContext context, OrganInfo organ) {
     controller.selectOrgan(organ.id);
@@ -475,6 +490,11 @@ class _ForYouTab extends StatelessWidget {
                       ? 'Reminders (${controller.activeRemindersCount})'
                       : 'Set Reminders',
                 ),
+              ),
+              OutlinedButton.icon(
+                onPressed: onOpenSync,
+                icon: const Icon(Icons.sync_rounded, size: 17),
+                label: const Text('Sync Phone/PC'),
               ),
               OutlinedButton.icon(
                 onPressed: onEditProfile,

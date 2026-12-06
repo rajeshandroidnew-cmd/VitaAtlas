@@ -8,6 +8,7 @@ import '../models/health_profile.dart';
 import '../models/organ_models.dart';
 import '../services/pdf_report_service.dart';
 import '../services/platform_bridge.dart';
+import '../services/sync_service.dart';
 
 class FruitSummaryEntry {
   const FruitSummaryEntry({
@@ -68,6 +69,8 @@ class AtlasController extends ChangeNotifier {
   // v1.2 Multi-profile Family + Reminders storage keys
   static const _kFamilyMembersKey = 'vita_atlas_family_members_v2';
   static const _kActiveMemberKey = 'vita_atlas_active_member_v2';
+  static const _kLastSyncedAtKey = 'vita_atlas_last_synced_at_v3';
+  static const _kLastSyncSummaryKey = 'vita_atlas_last_sync_summary_v3';
 
   late List<FamilyMemberAccount> _members;
   late String _activeMemberId;
@@ -77,6 +80,8 @@ class AtlasController extends ChangeNotifier {
   BodyRegion? _selectedRegion;
   late String _selectedOrganId;
   bool _loaded = false;
+  DateTime? _lastSyncedAt;
+  String _lastSyncSummary = '';
 
   static String _dateKey(DateTime dt) =>
       '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
@@ -97,6 +102,8 @@ class AtlasController extends ChangeNotifier {
   BodySystem? get selectedSystem => _selectedSystem;
   BodyRegion? get selectedRegion => _selectedRegion;
   bool get isLoaded => _loaded;
+  DateTime? get lastSyncedAt => _lastSyncedAt;
+  String get lastSyncSummary => _lastSyncSummary;
 
   UserHealthProfile get healthProfile => activeMember.profile;
   List<HealthLogEntry> get healthLogs =>
@@ -311,6 +318,11 @@ class AtlasController extends ChangeNotifier {
         ];
         _activeMemberId = 'member_self';
       }
+      final lastSyncIso = prefs.getString(_kLastSyncedAtKey);
+      if (lastSyncIso != null && lastSyncIso.isNotEmpty) {
+        _lastSyncedAt = DateTime.tryParse(lastSyncIso);
+      }
+      _lastSyncSummary = prefs.getString(_kLastSyncSummaryKey) ?? '';
       _remapSelectedOrganForSex(activeSex);
       await _syncAllRemindersToNative();
     } catch (_) {
@@ -632,6 +644,96 @@ class AtlasController extends ChangeNotifier {
       fileName: fileName,
       shareAfterSave: shareAfterSave,
     );
+  }
+
+  // ==================== ANDROID <-> WINDOWS SYNC ====================
+
+  VitaSyncPayload buildSyncPayload() {
+    return VitaSyncPayload(
+      exportedAt: DateTime.now().toUtc(),
+      sourcePlatform: PlatformBridge.currentPlatformName,
+      themeDark: _themeMode == ThemeMode.dark,
+      activeMemberId: _activeMemberId,
+      familyMembers: List<FamilyMemberAccount>.from(_members),
+    );
+  }
+
+  String generateCompactSyncCode() => buildSyncPayload().toCompactSyncCode();
+
+  Future<String> exportSyncBackupFile({bool shareAfterSave = true}) async {
+    final payload = buildSyncPayload();
+    final jsonText = payload.toJsonString(pretty: true);
+    final fileName = SyncService.buildSyncFileName();
+    return PlatformBridge.exportSyncFile(
+      jsonContent: jsonText,
+      fileName: fileName,
+      shareAfterSave: shareAfterSave,
+    );
+  }
+
+  Future<SyncMergeResult?> importSyncBackupFile({
+    SyncMergeMode mode = SyncMergeMode.merge,
+  }) async {
+    final raw = await PlatformBridge.pickSyncFileContent();
+    if (raw == null || raw.trim().isEmpty) return null;
+    return importSyncData(raw, mode: mode);
+  }
+
+  Future<SyncMergeResult> importSyncData(
+    String rawInput, {
+    SyncMergeMode mode = SyncMergeMode.merge,
+  }) async {
+    final incoming = VitaSyncPayload.parseAny(rawInput);
+    return applyIncomingSyncPayload(incoming, mode: mode);
+  }
+
+  Future<SyncMergeResult> applyIncomingSyncPayload(
+    VitaSyncPayload incoming, {
+    SyncMergeMode mode = SyncMergeMode.merge,
+  }) async {
+    final local = buildSyncPayload();
+    final result = SyncService.applySync(
+      local: local,
+      incoming: incoming,
+      mode: mode,
+    );
+
+    _members = result.mergedMembers;
+    _activeMemberId = result.activeMemberId;
+    _themeMode = result.themeDark ? ThemeMode.dark : ThemeMode.light;
+    _lastSyncedAt = DateTime.now();
+    _lastSyncSummary = result.summaryText;
+    _remapSelectedOrganForSex(activeSex);
+    notifyListeners();
+
+    await _persistFamilyState();
+    await _persistSyncMeta();
+    await _syncAllRemindersToNative();
+    return result;
+  }
+
+  Future<void> recordManualSyncNote(String note) async {
+    _lastSyncedAt = DateTime.now();
+    _lastSyncSummary = note;
+    notifyListeners();
+    await _persistSyncMeta();
+  }
+
+  Future<void> _persistSyncMeta() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_lastSyncedAt != null) {
+        await prefs.setString(
+          _kLastSyncedAtKey,
+          _lastSyncedAt!.toIso8601String(),
+        );
+      }
+      await prefs.setString(_kLastSyncSummaryKey, _lastSyncSummary);
+      await prefs.setString(
+        _kThemeKey,
+        _themeMode == ThemeMode.dark ? 'dark' : 'light',
+      );
+    } catch (_) {}
   }
 
   // ==================== GLOBAL ATLAS CONTROLS ====================

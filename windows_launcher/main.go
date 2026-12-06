@@ -46,9 +46,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	// Prefer a fixed localhost port so localStorage persists across restarts
+	listener, err := net.Listen("tcp", "127.0.0.1:48731")
 	if err != nil {
-		os.Exit(1)
+		listener, err = net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			os.Exit(1)
+		}
 	}
 	defer listener.Close()
 

@@ -1,6 +1,7 @@
 package com.vitaatlas.vita_atlas
 
 import android.Manifest
+import android.app.Activity
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -18,9 +19,11 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "com.vitaatlas.app/native"
         private const val REQ_POST_NOTIFICATIONS = 4410
+        private const val REQ_PICK_SYNC_FILE = 4411
     }
 
     private var pendingPermResult: MethodChannel.Result? = null
+    private var pendingPickFileResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -78,11 +81,55 @@ class MainActivity : FlutterActivity() {
                             return@setMethodCallHandler
                         }
                         try {
-                            val savedInfo = savePdfToDownloads(bytes, fileName, shareAfterSave)
+                            val savedInfo = saveFileToDownloads(
+                                bytes = bytes,
+                                fileName = fileName,
+                                mimeType = "application/pdf",
+                                shareAfterSave = shareAfterSave,
+                                shareSubject = "VitaAtlas Doctor-Visit Health Report",
+                                chooserTitle = "Share or Open PDF Report"
+                            )
                             result.success(savedInfo)
                         } catch (e: Exception) {
                             result.error("PDF_ERR", e.message, null)
                         }
+                    }
+
+                    "saveAndShareSyncFile" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val fileName = call.argument<String>("fileName") ?: "VitaAtlas_Sync.vitaatlas"
+                        val shareAfterSave = call.argument<Boolean>("shareAfterSave") ?: true
+                        if (bytes == null) {
+                            result.error("NO_BYTES", "Sync bytes missing", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val savedInfo = saveFileToDownloads(
+                                bytes = bytes,
+                                fileName = fileName,
+                                mimeType = "application/json",
+                                shareAfterSave = shareAfterSave,
+                                shareSubject = "VitaAtlas Sync Backup File",
+                                chooserTitle = "Send Sync File to Windows / Drive / Quick Share"
+                            )
+                            result.success(savedInfo)
+                        } catch (e: Exception) {
+                            result.error("SYNC_FILE_ERR", e.message, null)
+                        }
+                    }
+
+                    "pickSyncFile" -> {
+                        if (pendingPickFileResult != null) {
+                            result.error("BUSY", "File picker already open", null)
+                            return@setMethodCallHandler
+                        }
+                        pendingPickFileResult = result
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, REQ_PICK_SYNC_FILE)
                     }
 
                     else -> result.notImplemented()
@@ -104,15 +151,41 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun savePdfToDownloads(
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PICK_SYNC_FILE) {
+            val pending = pendingPickFileResult
+            pendingPickFileResult = null
+            if (pending == null) return
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                pending.success(null)
+                return
+            }
+            try {
+                val uri = data.data!!
+                val text = contentResolver.openInputStream(uri)?.use { stream ->
+                    stream.readBytes().toString(Charsets.UTF_8)
+                }
+                pending.success(text)
+            } catch (e: Exception) {
+                pending.error("READ_ERR", e.message, null)
+            }
+        }
+    }
+
+    private fun saveFileToDownloads(
         bytes: ByteArray,
         fileName: String,
-        shareAfterSave: Boolean
+        mimeType: String,
+        shareAfterSave: Boolean,
+        shareSubject: String,
+        chooserTitle: String
     ): String {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
                 put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/VitaAtlas")
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
@@ -130,12 +203,12 @@ class MainActivity : FlutterActivity() {
 
             if (shareAfterSave) {
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "application/pdf"
+                    type = mimeType
                     putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_SUBJECT, "VitaAtlas Doctor-Visit Health Report")
+                    putExtra(Intent.EXTRA_SUBJECT, shareSubject)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                startActivity(Intent.createChooser(shareIntent, "Share or Open PDF Report"))
+                startActivity(Intent.createChooser(shareIntent, chooserTitle))
             }
             return "Saved to Downloads/VitaAtlas/$fileName"
         } else {

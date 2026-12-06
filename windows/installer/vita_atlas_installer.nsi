@@ -1,6 +1,6 @@
 !include "MUI2.nsh"
 
-Name "VitaAtlas v1.2.0"
+Name "VitaAtlas v1.3.0"
 OutFile "../../dist/VitaAtlas-Windows-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\VitaAtlas"
 InstallDirRegKey HKCU "Software\VitaAtlas" "InstallDir"
@@ -41,7 +41,7 @@ Section "VitaAtlas" SecMain
 
   ; Windows Installed Apps / Add-Remove Programs entry (per-user HKCU)
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\VitaAtlas" "DisplayName" "VitaAtlas - Human Organ Health Atlas"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\VitaAtlas" "DisplayVersion" "1.2.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\VitaAtlas" "DisplayVersion" "1.3.0"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\VitaAtlas" "Publisher" "VitaAtlas Health"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\VitaAtlas" "DisplayIcon" "$INSTDIR\vita_atlas.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\VitaAtlas" "UninstallString" '"$INSTDIR\Uninstall.exe"'
